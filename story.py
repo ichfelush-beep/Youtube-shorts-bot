@@ -1,74 +1,139 @@
 
 import os
 import subprocess
+import asyncio
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 720, 1280
-FPS = 24
-OUT = "vyrox_short.mp4"
+W, H = 480, 854
 
 story = [
-    ("I JOINED A NEW TOWN...", "But everyone was acting strange."),
-    ("NOBODY COULD LEAVE.", "The town had one mysterious rule."),
-    ("THEN I FOUND THE SECRET.", "I was the reason nobody could escape.")
+    ("MY TOWN HAD ONE RULE...", "Never wave at the midnight train."),
+    ("I THOUGHT IT WAS A JOKE.", "Until my neighbour vanished."),
+    ("THEN THE TRAIN STOPPED.", "Every passenger stared at me."),
+    ("I SAW MY OWN FACE.", "But I was standing outside."),
+    ("THE NOTE EXPLAINED EVERYTHING.", "You already got on yesterday.")
 ]
 
-font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-font = ImageFont.truetype(font_path, 42)
-small = ImageFont.truetype(font_path, 30)
+narration = (
+    "My town had one rule. Never wave at the midnight train. "
+    "I thought it was a stupid joke, until my neighbour disappeared "
+    "the next morning. That night, the train stopped outside my house. "
+    "Every passenger was staring straight at me. Then I saw my own face "
+    "in the window. Same jacket. Same haircut. But I was standing outside. "
+    "I ran home and found the note I'd ignored. It only said one thing: "
+    "You already got on yesterday. And suddenly, I remembered the missing day."
+)
 
-def draw_frame(scene, frame):
-    img = Image.new("RGB", (W, H), (22, 27, 55))
-    d = ImageDraw.Draw(img)
+def run(command):
+    subprocess.run(command, check=True)
 
-    # Town background
-    d.rectangle((0, 700, W, H), fill=(42, 48, 73))
-    for x in range(20, W, 150):
-        d.rectangle((x, 430, x+110, 700), fill=(55, 65, 100))
-        d.rectangle((x+25, 470, x+55, 520), fill=(255, 220, 100))
+async def create_voice():
+    import edge_tts
+    voice = edge_tts.Communicate(
+        narration,
+        "en-US-GuyNeural",
+        rate="+18%"
+    )
+    await voice.save("voice.mp3")
 
-    # Block-style character
-    x = 300 + int(35 * (frame % 48) / 48)
-    d.rectangle((x, 570, x+120, 720), fill=(35, 145, 235))
-    d.rectangle((x+10, 460, x+110, 560), fill=(235, 185, 140))
-    d.rectangle((x+25, 490, x+40, 510), fill=(20, 20, 20))
-    d.rectangle((x+80, 490, x+95, 510), fill=(20, 20, 20))
-    d.rectangle((x+20, 720, x+55, 850), fill=(35, 35, 45))
-    d.rectangle((x+70, 720, x+105, 850), fill=(35, 35, 45))
+# Create the 3D scenes
+run(["blender", "-b", "--python-exit-code", "1",
+     "--python", "make_scenes.py"])
 
-    headline, caption = story[scene]
+# Create narration
+asyncio.run(create_voice())
 
-    d.rectangle((25, 80, 695, 220), fill=(5, 5, 15))
-    d.text((W//2, 125), headline, font=font, fill="white", anchor="mm")
+font = ImageFont.truetype(
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 25
+)
 
-    d.rectangle((25, 1010, 695, 1170), fill=(5, 5, 15))
-    d.text((W//2, 1080), caption, font=small,
-           fill=(255, 230, 80), anchor="mm")
+os.makedirs("scenes", exist_ok=True)
 
-    return img
+for i, (headline, caption) in enumerate(story):
+    path = f"scenes/scene_{i}.png"
+    img = Image.open(path).convert("RGB")
+    draw = ImageDraw.Draw(img)
 
-raw = subprocess.Popen([
-    "ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-    "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-    "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-    "silent.mp4"
-], stdin=subprocess.PIPE)
+    draw.rounded_rectangle(
+        (12, 35, 468, 135), radius=14, fill=(5, 8, 22)
+    )
+    draw.text(
+        (W//2, 85), headline, font=font,
+        fill="white", anchor="mm"
+    )
 
-for scene in range(3):
-    for frame in range(FPS * 5):
-        raw.stdin.write(draw_frame(scene, frame).tobytes())
+    draw.rounded_rectangle(
+        (12, 690, 468, 815), radius=14, fill=(5, 8, 22)
+    )
 
-raw.stdin.close()
-if raw.wait() != 0:
-    raise RuntimeError("Video creation failed")
+    words = caption.split()
+    lines = []
+    line = ""
 
-narration = "I joined a new town. But everyone was acting strange. Nobody could leave. The town had one mysterious rule. Then I found the secret. I was the reason nobody could escape."
+    for word in words:
+        test = (line + " " + word).strip()
+        if draw.textbbox((0, 0), test, font=font)[2] > 420:
+            lines.append(line)
+            line = word
+        else:
+            line = test
 
-subprocess.run(["espeak", "-w", "voice.wav", narration], check=True)
+    if line:
+        lines.append(line)
 
-subprocess.run([
-    "ffmpeg", "-y", "-i", "silent.mp4", "-i", "voice.wav",
-    "-shortest", "-c:v", "copy", "-c:a", "aac", OUT
-], check=True)
+    y = 750 - (len(lines)-1)*18
+    for text in lines:
+        draw.text(
+            (W//2, y), text, font=font,
+            fill=(255, 225, 80), anchor="mm"
+        )
+        y += 38
 
-print("VYROX video created:", OUT)
+    img.save(path)
+
+# Turn each scene into a moving video clip
+clips = []
+
+for i in range(5):
+    output = f"clip_{i}.mp4"
+    clips.append(output)
+
+    run([
+        "ffmpeg", "-y",
+        "-loop", "1",
+        "-i", f"scenes/scene_{i}.png",
+        "-t", "9",
+        "-vf",
+        "scale=600:1068,"
+        "zoompan=z='min(zoom+0.0007,1.10)':"
+        "d=135:s=480x854:fps=15,"
+        "format=yuv420p",
+        "-an",
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        output
+    ])
+
+with open("clips.txt", "w") as file:
+    for clip in clips:
+        file.write(f"file '{clip}'\n")
+
+# Combine clips and narration
+run([
+    "ffmpeg", "-y",
+    "-f", "concat", "-safe", "0",
+    "-i", "clips.txt",
+    "-i", "voice.mp3",
+    "-map", "0:v:0",
+    "-map", "1:a:0",
+    "-c:v", "copy",
+    "-c:a", "aac",
+    "-b:a", "128k",
+    "-af", "apad",
+    "-t", "45",
+    "-movflags", "+faststart",
+    "vyrox_short.mp4"
+])
+
+print("VYROX SHORT CREATED!")
+
