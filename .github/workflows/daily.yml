@@ -1,0 +1,16 @@
+
+name: VYROX Daily
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 16 * * *"
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start VYROX
+        run: |
+          echo "VYROX daily workflow started"
+          echo "Next step: generate an original Short"
