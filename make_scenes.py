@@ -1,6 +1,5 @@
 
 import bpy
-import math
 import os
 from mathutils import Vector
 
@@ -35,10 +34,12 @@ def cube(name, loc, size, mat, bevel=0):
         location=False, rotation=False, scale=True
     )
     obj.data.materials.append(mat)
+
     if bevel:
         mod = obj.modifiers.new("Rounded edges", "BEVEL")
         mod.width = bevel
         mod.segments = 2
+
     return obj
 
 def person(x, y, shirt):
@@ -47,22 +48,27 @@ def person(x, y, shirt):
     cube("Hair", (x, y, 2.4), (0.72, 0.67, 0.2), black)
     cube("Left leg", (x-0.2, y, 0.45), (0.25, 0.3, 0.8), black)
     cube("Right leg", (x+0.2, y, 0.45), (0.25, 0.3, 0.8), black)
-    cube("Left eye", (x-0.14, y-0.33, 2.1), (0.07, 0.025, 0.08), black)
-    cube("Right eye", (x+0.14, y-0.33, 2.1), (0.07, 0.025, 0.08), black)
+    cube("Left eye", (x-0.14, y-0.33, 2.1),
+         (0.07, 0.025, 0.08), black)
+    cube("Right eye", (x+0.14, y-0.33, 2.1),
+         (0.07, 0.025, 0.08), black)
 
 def make_scene(index):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
 
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
-    scene.eevee.taa_render_samples = 12
+    scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = 480
     scene.render.resolution_y = 854
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.film_transparent = False
     scene.view_settings.view_transform = "Standard"
+
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("Night world")
+
     scene.world.color = (0.01, 0.015, 0.04)
 
     cube("Ground", (0, 0, -0.2), (24, 28, 0.4), ground)
@@ -71,13 +77,23 @@ def make_scene(index):
     for y in range(-10, 12, 4):
         cube("Road line", (0, y, 0.1), (0.12, 1.4, 0.02), white)
 
-    for x, y, h in [(-5, 5, 4), (5, 7, 5), (-6, -1, 3), (6, -2, 4)]:
+    for x, y, h in [
+        (-5, 5, 4),
+        (5, 7, 5),
+        (-6, -1, 3),
+        (6, -2, 4)
+    ]:
         cube("House", (x, y, h/2), (3, 3, h), black)
+
         for wx in [-0.8, 0.8]:
             for wz in [0.9, 2.1]:
                 if wz < h:
-                    cube("Window", (x+wx, y-1.52, wz),
-                         (0.42, 0.04, 0.55), yellow)
+                    cube(
+                        "Window",
+                        (x+wx, y-1.52, wz),
+                        (0.42, 0.04, 0.55),
+                        yellow
+                    )
 
     if index == 0:
         person(0, -4, blue)
@@ -100,6 +116,7 @@ def make_scene(index):
     elif index == 3:
         person(-2, -3, blue)
         cube("Train", (1, 3, 1.8), (9, 2.4, 2.8), red, 0.1)
+
         for x in [-2, 0, 2, 4]:
             cube("Train window", (x, 1.77, 2.2),
                  (1.2, 0.06, 1.1), yellow)
@@ -114,10 +131,12 @@ def make_scene(index):
 
     bpy.ops.object.camera_add(location=(0, -13, 7.2))
     camera = bpy.context.object
+
     target = Vector((0, 0, 1.7))
-    camera.rotation_euler = (target - camera.location).to_track_quat(
-        "-Z", "Y"
-    ).to_euler()
+    camera.rotation_euler = (
+        target - camera.location
+    ).to_track_quat("-Z", "Y").to_euler()
+
     camera.data.lens = 38
     scene.camera = camera
 
@@ -127,10 +146,14 @@ def make_scene(index):
     light.data.shape = "DISK"
     light.data.size = 8
 
-    scene.render.filepath = os.path.join(OUT, f"scene_{index}.png")
+    scene.render.filepath = os.path.join(
+        OUT, f"scene_{index}.png"
+    )
+
     bpy.ops.render.render(write_still=True)
 
 for i in range(5):
     make_scene(i)
 
-print("All 3D scenes created.")
+print("All 3D scenes created!")
+
